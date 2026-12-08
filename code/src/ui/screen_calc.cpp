@@ -59,6 +59,12 @@ float App::drawCalc(Painter& p, float x0, float cw) {
     cv.text("Дешевше за рік — вгорі. Ціна літра " + perLiter(fuelC_) + ".", x0, y + 36, sans(13.5f), muted);
     y += 72;
 
+    // фото авто в рядку результату: місце резервуємо в обох рядках, щоб таблиці стояли рівно (лише на широкому вікні)
+    bool anyImg = false;
+    for (const CalcRow& r : outcome_.rows)
+        if (!carPhoto(*r.car).empty()) anyImg = true;
+    const float rowImgW = (anyImg && cw >= 980) ? 200.f : 0.f;
+
     for (size_t i = 0; i < outcome_.rows.size(); ++i) {
         const CalcRow& r = outcome_.rows[i];
         bool top = outcome_.tie || i == 0;
@@ -75,12 +81,15 @@ float App::drawCalc(Painter& p, float x0, float cw) {
         float lx2 = x0 + 28;
         if (outcome_.tie) p.pill(lx2, y + 22, "Однакова сума", pink, red);
         else if (i == 0) p.pill(lx2, y + 22, "Дешевше за рік", pink, red);
-        cv.text(r.car->name, lx2, y + 52, serifB(20), ink);
-        cv.text("Ціна покупки: " + money(r.car->price), lx2, y + 84, sans(12), sub);
-        cv.text(money(r.k.total()), lx2, y + 108, serifB(38), ink);
-        cv.text(" / рік", lx2 + cv.textWidth(money(r.k.total()), serifB(38)) + 4, y + 124, sans(13), sub);
+        // довга назва переноситься на другий рядок, щоб не заїжджати під фото
+        float nameH = p.para(r.car->name, lx2, y + 52, 288, serifB(20), ink, Align::Left, 26);
+        float shift = nameH - 26;  // на скільки опустити ціну й суму
+        cv.text("Ціна покупки: " + money(r.car->price), lx2, y + 84 + shift, sans(12), sub);
+        cv.text(money(r.k.total()), lx2, y + 108 + shift, serifB(38), ink);
+        cv.text(" / рік", lx2 + cv.textWidth(money(r.k.total()), serifB(38)) + 4, y + 124 + shift, sans(13), sub);
 
-        float tx = x0 + 340, tw = cw - 340 - 28, ty = y + 18;
+        if (rowImgW > 0 && !carPhoto(*r.car).empty()) cv.image(carPhoto(*r.car), {x0 + 340, y + 16, rowImgW, h - 32}, Fit::Cover);
+        float tx = x0 + 340 + (rowImgW > 0 ? rowImgW + 24 : 0), tw = cw - (tx - x0) - 28, ty = y + 18;
         const char* nm[5] = {"Пальне", "Страхування", "Техобслуговування", "Податок", "Падіння вартості"};
         long long vl[5] = {r.k.fuel, r.k.insurance, r.k.service, r.k.tax, r.k.depreciation};
         for (int j = 0; j < 5; ++j) {
@@ -96,11 +105,15 @@ float App::drawCalc(Painter& p, float x0, float cw) {
 
     // підсумок («дешеве авто не завжди дешеве» / однакові суми)
     if (!outcome_.noteBody.empty()) {
-        float tw = cw - 56, h = 24 + 20;
+        const bool hasImg = !outcome_.noteImg.empty();
+        const float imgW = hasImg ? 260.f : 0.f, imgH = 195.f;
+        float tw = cw - 56 - (hasImg ? imgW + 20 : 0), h = 24 + 20;
         float hh = 0;
         if (!outcome_.noteHead.empty()) hh = 38;
         h += hh + p.paraH(outcome_.noteBody, sans(14), tw) + 6;
+        if (hasImg && h < imgH + 36) h = imgH + 36;  // картка не нижча за фото
         p.card({x0, y, cw, h}, pink, pinkLine);
+        if (hasImg) cv.image(outcome_.noteImg, {x0 + cw - 28 - imgW, y + 18, imgW, imgH}, Fit::Cover);
         p.eyebrow(outcome_.noteTitle, x0 + 28, y + 22, red);
         float ny = y + 44;
         if (hh > 0) cv.text(outcome_.noteHead, x0 + 28, ny, serifB(20), maroon);

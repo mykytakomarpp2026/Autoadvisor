@@ -4,6 +4,15 @@
 
 namespace aa {
 
+// id авто «Мрія викладача» (20 грн) у довіднику — для нього показуємо окремий висновок.
+constexpr int DREAM_CAR_ID = 6;
+
+// Фото авто: поле img з довідника; для «Мрії викладача» — dream.jpg навіть якщо в довіднику img не вказано.
+inline std::string carPhoto(const Car& c) {
+    if (!c.img.empty()) return c.img;
+    return c.id == DREAM_CAR_ID ? "dream.jpg" : "";
+}
+
 struct CalcRow {
     const Car* car = nullptr;
     Costs k;
@@ -15,6 +24,7 @@ struct CalcOutcome {
     std::vector<CalcRow> rows;  // дешевше за рік — першим; при однакових сумах порядок вибору зберігається
     bool tie = false;
     std::string noteTitle, noteHead, noteBody;  // підсумок для користувача (може бути порожнім)
+    std::string noteImg;                        // фото до підсумку (порожньо, якщо без фото)
 };
 
 // Пробіг: ціле число >= 0, до 1 000 000. Пробіли між цифрами дозволені («15 000»).
@@ -68,6 +78,17 @@ inline CalcOutcome calculate(const Catalog& cat, const std::string& kmText, int 
     if (out.tie) {
         out.noteTitle = "ПІДСУМОК";
         out.noteBody = "Річні суми однакові — показуємо обидва авто.";
+    } else if (o.car->id == DREAM_CAR_ID) {
+        // «Мрія викладача» вийшла дорожчою за рік: показуємо ввічливий висновок зі слайда 10
+        out.noteImg = carPhoto(*o.car);
+        out.noteTitle = "ТЕСТ «МРІЯ ВИКЛАДАЧА»";
+        out.noteHead = "Дешеве авто не завжди дешево коштує";
+        out.noteBody = "Авто за 20 грн (" + money(o.car->price) + ") за рік втрачає в ціні лише " + money(o.k.depreciation) +
+                       ", але пальне, страховка й ТО коштують ще " + money(o.k.total() - o.k.depreciation) + ". Разом " +
+                       money(o.k.total()) + " за рік, а це дорожче, ніж " + t.car->name + " за " + money(t.car->price) + " (" +
+                       money(t.k.total()) + "): різниця " + money(o.k.total() - t.k.total()) +
+                       ". Якщо ви бачите авто за 20 грн, яке виходить дешевшим за рік, це баг. "
+                       "Або ви знайшли бізнес-ідею, тоді приходьте з нею на захист!";
     } else if (t.car->price > o.car->price) {
         out.noteTitle = "ДЕШЕВЕ АВТО НЕ ЗАВЖДИ ДЕШЕВЕ";
         out.noteHead = "Ціна покупки — лише початок";
