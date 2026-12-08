@@ -35,7 +35,7 @@ inline std::string narrow(const std::wstring& w) {
 
 // Кеш шрифтів і картинок живе між кадрами.
 struct GdiResources {
-    std::wstring assetDir;  // тека з картинками, з кінцевим «\»
+    std::vector<std::wstring> assetDirs;  // теки з картинками (з кінцевим «\»), перевіряються по черзі
     std::map<std::string, std::unique_ptr<Gdiplus::Image>> images;
     std::map<std::pair<int, int>, std::unique_ptr<Gdiplus::Font>> fonts;
 
@@ -54,14 +54,20 @@ struct GdiResources {
         return raw;
     }
 
-    // nullptr, якщо файла нема (результат запам'ятовується, щоб не шукати щокадру)
+    // nullptr, якщо файла нема в жодній теці (результат запам'ятовується, щоб не шукати щокадру)
     Gdiplus::Image* image(const std::string& name) {
         std::map<std::string, std::unique_ptr<Gdiplus::Image>>::iterator it = images.find(name);
         if (it != images.end()) return it->second.get();
-        std::unique_ptr<Gdiplus::Image> img(Gdiplus::Image::FromFile((assetDir + widen(name)).c_str()));
-        if (img && img->GetLastStatus() != Gdiplus::Ok) img.reset();
-        Gdiplus::Image* raw = img.get();
-        images[name] = std::move(img);
+        std::unique_ptr<Gdiplus::Image> found;
+        for (const std::wstring& dir : assetDirs) {
+            std::unique_ptr<Gdiplus::Image> img(Gdiplus::Image::FromFile((dir + widen(name)).c_str()));
+            if (img && img->GetLastStatus() == Gdiplus::Ok) {
+                found = std::move(img);
+                break;
+            }
+        }
+        Gdiplus::Image* raw = found.get();
+        images[name] = std::move(found);
         return raw;
     }
 };

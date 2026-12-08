@@ -1,0 +1,13 @@
+# збірка
+build/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.vcxproj.filters
+# стан програми та тимчасове
+state.txt
+*.log

@@ -14,7 +14,7 @@
 namespace aa {
 
 enum class Screen { Home, Select, Compare, Car, Calc };
-enum class Focus { None, Km, Fuel };
+enum class Focus { None, Km, Fuel, Search };
 enum class Key { Backspace, Enter, Escape };
 
 class App {
@@ -44,6 +44,7 @@ public:
     const std::set<int>& saved() const { return saved_; }
     const std::set<int>& compare() const { return compare_; }
     const std::string& kmText() const { return kmText_; }
+    const std::string& searchText() const { return searchText_; }
     int calcA() const { return calcA_; }
     int calcB() const { return calcB_; }
     const Prefs& prefs() const { return prefs_; }
@@ -65,6 +66,7 @@ private:
     void saveFuel();
     std::string& fieldText() {
         if (focus_ == Focus::Km) return kmText_;
+        if (focus_ == Focus::Search) return searchText_;
         return fuelText_;
     }
     void changed() {
@@ -88,6 +90,8 @@ private:
     float drawCalc(Painter& p, float x0, float cw);
     void drawSavedCard(Painter& p, const Car& c, const Rect& r);
     void drawResultCard(Painter& p, const Car& c, int match, const Rect& r);
+    void drawSearch(Painter& p, const Rect& box);    // поле пошуку; підказки малюються в draw() поверх вмісту
+    void drawSuggestions(Painter& op);
     float pageTitle(Painter& p, float x0, float cw, const std::string& crumbs, const std::string& title, const std::string& sub);
 
     Catalog cat_;
@@ -99,7 +103,9 @@ private:
     long long fuelC_ = 140;
     std::string fuelDate_;
 
-    std::string kmText_ = "15000", fuelText_;
+    std::string kmText_ = "15000", fuelText_, searchText_;
+    Rect searchBox_;
+    bool searchDrawn_ = false;
     int calcA_ = 0, calcB_ = 0;
     bool fuelError_ = false;
     CalcOutcome outcome_;
