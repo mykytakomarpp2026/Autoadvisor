@@ -159,6 +159,23 @@ void runCoreTests() {
     CHECK_EQ(score(*cat.find(3), p), 91);
     p.gear = 1;  // «Автомат»: усі три авто — механіка
     CHECK_EQ(score(*cat.find(1), p), 86);
+    // додаткові перевірки підбору: бюджет, місто, кузов та граничний 0
+    Prefs pBudget;
+    pBudget.budget = 1;  // $6 000 < $7 800 (штраф -25)
+    CHECK_EQ(score(*cat.find(1), pBudget), 71);
+
+    Prefs pCity;
+    pCity.city = 1;  // Львів замість Києва (штраф -5)
+    CHECK_EQ(score(*cat.find(1), pCity), 91);
+
+    Prefs pBody;
+    pBody.body = 1;  // Седан замість хетчбека (штраф -15)
+    CHECK_EQ(score(*cat.find(1), pBody), 81);
+
+    Car badMatch;
+    badMatch.fit = 10;
+    badMatch.price = 2000000;  // $20 000 — багато штрафів, але бал не нижче 0
+    CHECK_EQ(score(badMatch, Prefs{}), 0);
 
     // ---- стан між запусками ----
     SavedState s;
