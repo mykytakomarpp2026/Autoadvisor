@@ -82,7 +82,7 @@
 6. Два авто з однаковою сумою показані обидва.
 7. Обрані авто і пробіг не губляться після перезапуску.
 8. Тест «Мрія викладача» (див. вище).
-
+9.Результати перевірок: [docs/tests.md](docs/tests.md)
 ## Транспортний податок
 
 В Україні транспортний податок платять не всі власники авто. Оподатковуються легкові автомобілі, які одночасно відповідають двом умовам (пп. 267.2.1 ПКУ):
@@ -107,21 +107,44 @@
 | Тло | `#FAF6F6` |
 | Білий (картки, поля) | `#FFFFFF` |
 
-<!-- TODO: шрифти, посилання на Figma, файл стилів у design/ (Святослав) -->
+Кольори, шрифти та відступи задані в одному файлі: [theme.hpp](code/src/ui/theme.hpp).
 
+Шрифт: Inter
+
+Макети в Figma: [AutoAdviser](https://www.figma.com/design/5w7PDD9O38oU43R0KilGKN/AutoAdviser?node-id=0-1)
 ## Структура репозиторію
 
 ```
 Autoadvisor/
 ├── code/
-│   ├── main.cpp
-│   └── src/
-│       ├── platform/
-│       │   ├── headless/
-│       │   └── win32/
-│       └── ui/
-├── design/      # екрани, кольори та шрифти
-├── docs/        # спринти, тести, скріншоти
+│   ├── CMakeLists.txt        # збірка проєкту
+│   ├── main.cpp              # точка входу програми
+│   ├── .gitignore
+│   ├── data/
+│   │   └── catalog.json      # довідник авто
+│   ├── src/
+│   │   ├── core/             # ядро: розрахунки та дані
+│   │   │   ├── calc.hpp          # формули витрат за рік
+│   │   │   ├── catalog_embedded.hpp
+│   │   │   ├── json.hpp          # читання JSON
+│   │   │   ├── model.hpp         # модель даних авто
+│   │   │   ├── store.hpp         # збереження вибору
+│   │   │   └── text.hpp
+│   │   ├── platform/         # платформи
+│   │   │   ├── headless/         # запуск без вікна (для тестів)
+│   │   │   └── win32/            # вікно Windows
+│   │   └── ui/               # інтерфейс
+│   │       ├── app.cpp, app.hpp
+│   │       ├── canvas.hpp, painter.hpp   # малювання
+│   │       ├── theme.hpp                 # кольори, шрифти, відступи
+│   │       └── screen_*.cpp              # екрани: home, select, car, calc, compare
+│   └── tests/                # модульні тести
+│       ├── check.hpp
+│       ├── main.cpp
+│       └── test_core.cpp
+├── docs/
+│   └── screenshots/        # calculator, compare, home, selection (PNG)
+│   └── tests.md
 └── README.md
 ```
 
@@ -142,9 +165,9 @@ g++ -std=c++17 -o autoadvisor code/main.cpp
 |---|---|---|---|
 | Микита Комар | mykytakomarpp2026 | Project Manager | Формули (SCRUM-1), транспортний податок (SCRUM-28), відмінність від AUTO.RIA (SCRUM-20), презентація (SCRUM-21) |
 | Ярема Мацьків | Yarema222 | Backend | JSON-довідник (SCRUM-2, SCRUM-22), розрахунок витрат (SCRUM-23) |
-| Святослав Кучер | SvyatKucher0 | UI/UX Designer | Кольори та шрифти (SCRUM-6), картки авто й таблиця витрат (SCRUM-24) |
-| Назар | DrSNazar | Frontend | Заготовка програми (SCRUM-7), форма й результат (SCRUM-25), перевірка даних (SCRUM-26), збереження вибору (SCRUM-27) |
-| Вадим Янкович | vadymyankovychpp2026-netizen | QA Tester | Тест-кейси (SCRUM-8) |
+| Святослав Кучер | SvyatKucher0 | UI/UX Designer |Кольори та шрифти (SCRUM-6, #17), головна сторінка й логотип (#24), тест «Мрія викладача» (#26)
+| Назар | DrSNazar | Frontend | Заготовка програми (SCRUM-7), форма й результат (SCRUM-25), перевірка даних (SCRUM-26), збереження вибору (SCRUM-27) |, футер (#21)
+| Вадим Янкович | vadymyankovychpp2026-netizen | QA Tester | Тест-кейси (SCRUM-8) |, модульні тести (#12, #13),docs/tests.md (#23), баги (#5, #6, #7, #19)
 
 ## Pull requests
 
@@ -154,7 +177,14 @@ g++ -std=c++17 -o autoadvisor code/main.cpp
 | #4 | Оновлення інтерфейсу, екрани розрахунку, виправлення | DrSNazar |
 | #9 | Структура даних для каталогу авто | Yarema222 |
 | #11 | Довідник авто, формули розрахунку та тести ядра | Yarema222 |
-
+| #12 | Виправлення відображення кирилиці в консолі модульних тестів | vadymyankovychpp2026-netizen |
+| #13 | 4 модульні тести для функції підбору авто (score) | vadymyankovychpp2026-netizen |
+| #15 | Оновити README та додати скріншоти | mykytakomarpp2026 |
+| #17 | Оновлення кольорів, шрифтів і відступів, карти авто | SvyatKucher0 |
+| #21 | Футер | DrSNazar |
+| #23 | tests.md з результатами тестування | vadymyankovychpp2026-netizen |
+| #24 | Головна сторінка, заміна логотипа, плавний скрол | SvyatKucher0 |
+| #26 | Тест «Мрія викладача» | SvyatKucher0 |
 ### Як ми працюємо
 
 - Завдання ведуться в Jira (проєкт SCRUM), 2 спринти:
