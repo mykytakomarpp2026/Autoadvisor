@@ -339,12 +339,45 @@ void App::drawHeader(Painter& p, float W, float x0, float cw) {
 
 float App::drawFooter(Painter& p, float W, float x0, float cw, float y) {
     Canvas& cv = p.cv;
-    cv.fillRect({0, y, W, FOOT}, white);
-    cv.fillRect({0, y, W, 1}, line);
-    cv.text("AutoAdvisor", x0, y + 21, sansB(13), maroon);
-    cv.text("Менше пошуку. Більше впевненості.", x0 + 112, y + 23, sans(11), muted);
-    float rx = x0 + cw;
-    cv.text("Демонстраційні дані · Не реальні оголошення", rx - 400, y + 23, sans(11), muted, Align::Right, 400);
+    Color dark = rgb(31, 32, 36), soft = rgb(165, 167, 174), divider = rgb(255, 255, 255, 30);
+    cv.fillRect({0, y, W, FOOT}, dark);
+
+    // бренд
+    cv.text("AutoAdvisor", x0, y + 30, serifB(20), white);
+    cv.text("Менше пошуку. Більше впевненості.", x0, y + 62, sans(12.5f), soft);
+
+    // білі кнопки-«пігулки» переходу між розділами
+    const char* names[4] = {"Головна", "Підбір авто", "Порівняння", "Калькулятор"};
+    Screen to[4] = {Screen::Home, Screen::Select, Screen::Compare, Screen::Calc};
+    float widths[4], total = 0;
+    for (int i = 0; i < 4; ++i) {
+        widths[i] = cv.textWidth(names[i], sans(13)) + 36;
+        total += widths[i] + 10;
+    }
+    float bx = x0 + cw - total + 10;
+    for (int i = 0; i < 4; ++i) {
+        Rect b{bx, y + 34, widths[i], 38};
+        cv.fillRect(b, white, 19);
+        cv.text(names[i], b.x, b.y + 10, sans(13), dark, Align::Center, b.w);
+        Screen target = to[i];
+        p.hot(b, [this, target]() { goTo(target); }, std::string("foot:") + names[i]);
+        bx += widths[i] + 10;
+    }
+
+    cv.fillRect({x0, y + 100, cw, 1}, divider);
+
+    // три короткі колонки
+    const char* heads[3] = {"Підбір", "Витрати за рік", "Про проєкт"};
+    const char* texts[3] = {"Бюджет · Місто · Кузов", "Пальне · Страховка · ТО · Податок", "Навчальний проєкт на C++"};
+    for (int i = 0; i < 3; ++i) {
+        float cx = x0 + cw / 3 * (float)i;
+        cv.text(heads[i], cx, y + 122, sansB(14), white);
+        cv.text(texts[i], cx, y + 150, sans(12.5f), soft);
+    }
+
+    cv.fillRect({x0, y + 188, cw, 1}, divider);
+    cv.text("© 2026 AutoAdvisor", x0, y + 204, sans(12), soft);
+    cv.text("Демонстраційні дані · Не реальні оголошення", x0, y + 204, sans(12), soft, Align::Right, cw);
     return y + FOOT;
 }
 
