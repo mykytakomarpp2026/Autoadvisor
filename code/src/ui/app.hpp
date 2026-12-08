@@ -55,7 +55,7 @@ private:
     static constexpr float HDR = 80;    // висота фіксованої шапки
     static constexpr float SIDE = 300;  // ширина бічної картки
     static constexpr float GAP = 16;
-    static constexpr float FOOT = 60;
+    static constexpr float FOOT = 240;
 
     // навігація й дії
     void goTo(Screen s);
