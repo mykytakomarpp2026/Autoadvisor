@@ -35,7 +35,8 @@ void App::drawSavedCard(Painter& p, const Car& c, const Rect& r) {
 
 float App::drawHome(Painter& p, float x0, float cw) {
     Canvas& cv = p.cv;
-    float y = 20, heroH = 440;
+    drawSearch(p, {x0, 20, cw, 46});
+    float y = 82, heroH = 440;
 
     // hero на всю ширину
     cv.fillRect({x0, y, cw, heroH}, maroon, 6);

@@ -1,10 +1,14 @@
 // AutoAdvisor для Windows: нативне вікно (Win32 + GDI+). Без браузера, без сервера, без HTML.
 #include <windows.h>
 #include <windowsx.h>
+#include <wininet.h>
 
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
+#include <utility>
+#include <vector>
 
 #include "../../core/catalog_embedded.hpp"
 #include "../../ui/app.hpp"
@@ -21,6 +25,62 @@ int g_backW = 0, g_backH = 0;
 float g_scale = 1.0f;
 int g_mx = -1, g_my = -1;
 std::wstring g_statePath;
+const UINT WM_PHOTO_READY = WM_APP + 1;
+
+// ── Фото авто з Вікіпедії (REST API page/summary — безкоштовно, без ключа) ──
+// Качаються у фоні лише ті картинки, яких ще нема в assets\img; далі працюють з диска й без інтернету.
+bool httpGet(HINTERNET net, const std::wstring& url, std::string& out) {
+    out.clear();
+    HINTERNET h = InternetOpenUrlW(net, url.c_str(), nullptr, 0, INTERNET_FLAG_NO_COOKIES | INTERNET_FLAG_NO_UI | INTERNET_FLAG_RELOAD, 0);
+    if (h == nullptr) return false;
+    DWORD status = 0, len = sizeof status;
+    HttpQueryInfoW(h, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &status, &len, nullptr);
+    char buf[16384];
+    DWORD got = 0;
+    while (InternetReadFile(h, buf, sizeof buf, &got) && got > 0 && out.size() < (8u << 20)) out.append(buf, got);
+    InternetCloseHandle(h);
+    return status == 200 && !out.empty();
+}
+
+std::wstring wikiSummaryUrl(const std::string& title) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string enc;
+    for (unsigned char ch : title) {
+        if (ch == ' ') enc += '_';
+        else if (std::isalnum(ch) || ch == '_' || ch == '-' || ch == '.' || ch == '(' || ch == ')') enc += (char)ch;
+        else enc += '%', enc += hex[ch >> 4], enc += hex[ch & 15];
+    }
+    return widen("https://en.wikipedia.org/api/rest_v1/page/summary/" + enc);
+}
+
+void fetchPhotos(HWND hwnd, std::vector<std::pair<std::string, std::string>> jobs, std::wstring dir) {  // (файл, стаття)
+    HINTERNET net = InternetOpenW(L"AutoAdvisor/1.0 (Windows desktop app; car photos from Wikipedia)", INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
+    if (net == nullptr) return;
+    for (const std::pair<std::string, std::string>& j : jobs) {
+        std::string body, img;
+        if (!httpGet(net, wikiSummaryUrl(j.second), body)) continue;
+        Json root;
+        JsonParser jp(body);
+        if (!jp.parseValue(root) || root.t != Json::Obj) continue;
+        const Json* th = root.get("thumbnail");
+        const Json* src = th ? th->get("source") : nullptr;
+        if (src == nullptr || src->t != Json::Str) continue;
+        // мініатюра «…/330px-Файл.jpg» → стандартна ширина 960 px; не вийшло — беремо як є
+        std::string url = src->s, big = url;
+        size_t px = big.rfind("px-");
+        size_t sl = px == std::string::npos ? std::string::npos : big.rfind('/', px);
+        if (sl != std::string::npos) big.replace(sl + 1, px - sl - 1, "960");
+        if (!httpGet(net, widen(big), img) && !httpGet(net, widen(url), img)) continue;
+        std::wstring path = dir + widen(j.first);
+        {
+            std::ofstream f((path + L".part").c_str(), std::ios::binary | std::ios::trunc);
+            f.write(img.data(), (std::streamsize)img.size());
+            if (!f) continue;
+        }
+        if (MoveFileExW((path + L".part").c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) PostMessageW(hwnd, WM_PHOTO_READY, 0, 0);
+    }
+    InternetCloseHandle(net);
+}
 
 bool readFile(const std::wstring& path, std::string& out) {
     std::ifstream f(path.c_str(), std::ios::binary);
@@ -117,6 +177,13 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
+        case WM_PHOTO_READY:  // нове фото на диску: забуваємо закешовані «файла нема» й перемальовуємо
+            for (std::map<std::string, std::unique_ptr<Gdiplus::Image>>::iterator it = g_res.images.begin(); it != g_res.images.end();) {
+                if (it->second) ++it;
+                else it = g_res.images.erase(it);
+            }
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
         case WM_DESTROY:
             PostQuitMessage(0);
             return 0;
@@ -140,11 +207,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
 
     int exitCode = 0;
     {
-        // де шукати data\ і assets\: поруч з exe та на 1–2 рівні вище (запуск із теки збірки)
+        // де шукати data\ і assets\: поруч з exe та до 4 рівнів вище (Visual Studio кладе exe в out\build\x64-Debug\)
         wchar_t exe[MAX_PATH];
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
         std::wstring exeDir = dirOf(exe);
-        std::wstring dirs[3] = {exeDir, exeDir + L"..\\", exeDir + L"..\\..\\"};
+        std::wstring dirs[5] = {exeDir, exeDir + L"..\\", exeDir + L"..\\..\\", exeDir + L"..\\..\\..\\", exeDir + L"..\\..\\..\\..\\"};
 
         std::string json;
         for (const std::wstring& d : dirs)
@@ -158,12 +225,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             Gdiplus::GdiplusShutdown(gdiToken);
             return 1;
         }
-        for (const std::wstring& d : dirs) {
-            if (GetFileAttributesW((d + L"assets\\img").c_str()) != INVALID_FILE_ATTRIBUTES) {
-                g_res.assetDir = d + L"assets\\img\\";
-                break;
-            }
-        }
+        // картинки: програма перевіряє всі ці теки по черзі, тож нові файли знаходяться навіть без перебудови
+        for (const std::wstring& d : dirs) g_res.assetDirs.push_back(d + L"assets\\img\\");
 
         App app(cat);
         g_app = &app;
@@ -197,6 +260,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         } else {
             ShowWindow(hwnd, SW_SHOWNORMAL);
             UpdateWindow(hwnd);
+
+            // фото, яких ще нема в жодній теці assets\img, качаємо у фоні в теку поруч з exe
+            std::vector<std::pair<std::string, std::string>> jobs;
+            for (const Car& c : cat.cars) {
+                if (c.img.empty() || c.wiki.empty()) continue;
+                bool have = false;
+                for (const std::wstring& d : g_res.assetDirs)
+                    if (GetFileAttributesW((d + widen(c.img)).c_str()) != INVALID_FILE_ATTRIBUTES) have = true;
+                if (!have) jobs.push_back(std::make_pair(c.img, c.wiki));
+            }
+            if (!jobs.empty()) {
+                CreateDirectoryW((exeDir + L"assets").c_str(), nullptr);
+                CreateDirectoryW((exeDir + L"assets\\img").c_str(), nullptr);
+                std::thread(fetchPhotos, hwnd, jobs, exeDir + L"assets\\img\\").detach();
+            }
             MSG msg;
             while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
                 TranslateMessage(&msg);
