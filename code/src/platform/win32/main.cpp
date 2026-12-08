@@ -3,6 +3,7 @@
 #include <windowsx.h>
 #include <wininet.h>
 
+#include <cmath>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -20,12 +21,59 @@ namespace {
 
 App* g_app = nullptr;
 GdiResources g_res;
-Gdiplus::Bitmap* g_back = nullptr;
-int g_backW = 0, g_backH = 0;
 float g_scale = 1.0f;
 int g_mx = -1, g_my = -1;
 std::wstring g_statePath;
 const UINT WM_PHOTO_READY = WM_APP + 1;
+const UINT_PTR SCROLL_TIMER = 1;
+float g_pending = 0;  // скільки прокрутки ще залишилось «догнати»
+ULONGLONG g_lastTick = 0;
+
+// ── Кадри в пам'яті: виводяться на екран через GDI (BitBlt), це набагато швидше за GDI+ ──
+struct Surface {
+    HDC dc = nullptr;
+    HBITMAP bmp = nullptr;
+    HGDIOBJ prev = nullptr;
+    void* bits = nullptr;
+    int w = 0, h = 0;
+
+    void destroy() {
+        if (dc) {
+            SelectObject(dc, prev);
+            DeleteObject(bmp);
+            DeleteDC(dc);
+        }
+        dc = nullptr;
+        bits = nullptr;
+        w = h = 0;
+    }
+    bool ensure(HDC ref, int nw, int nh) {
+        if (dc && w == nw && h == nh) return true;
+        destroy();
+        BITMAPINFO bi = {};
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = nw;
+        bi.bmiHeader.biHeight = -nh;  // рядки зверху вниз
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bmp = CreateDIBSection(ref, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (bmp == nullptr) return false;
+        dc = CreateCompatibleDC(ref);
+        prev = SelectObject(dc, bmp);
+        w = nw;
+        h = nh;
+        return true;
+    }
+};
+
+// ── Плавне переключення екранів: новий екран проявляється поверх старого ──
+const UINT_PTR FADE_TIMER = 2;
+const ULONGLONG FADE_MS = 180;
+Surface g_frame, g_old, g_mix;
+ULONGLONG g_fadeStart = 0;
+bool g_fading = false;
+Screen g_shown = Screen::Home;
+bool g_hasShown = false;
 
 // ── Фото авто з Вікіпедії (REST API page/summary — безкоштовно, без ключа) ──
 // Качаються у фоні лише ті картинки, яких ще нема в assets\img; далі працюють з диска й без інтернету.
@@ -108,20 +156,40 @@ void paint(HWND hwnd) {
     GetClientRect(hwnd, &rc);
     int w = rc.right - rc.left, h = rc.bottom - rc.top;
     if (w > 0 && h > 0 && g_app != nullptr) {
-        if (g_back == nullptr || g_backW != w || g_backH != h) {
-            delete g_back;
-            g_back = new Gdiplus::Bitmap(w, h, PixelFormat32bppPARGB);
-            g_backW = w;
-            g_backH = h;
+        // екран змінився: запам'ятовуємо попередній кадр і запускаємо перехід
+        if (g_hasShown && g_app->screen() != g_shown && g_frame.dc && g_frame.w == w && g_frame.h == h && g_old.ensure(hdc, w, h)) {
+            BitBlt(g_old.dc, 0, 0, w, h, g_frame.dc, 0, 0, SRCCOPY);
+            g_fading = true;
+            g_fadeStart = GetTickCount64();
+            g_pending = 0;
+            SetTimer(hwnd, FADE_TIMER, 10, nullptr);
         }
-        {
-            Gdiplus::Graphics g(g_back);
-            g.ScaleTransform(g_scale, g_scale);
-            GdiCanvas cv(g, g_res);
-            g_app->draw(cv, (float)w / g_scale, (float)h / g_scale);
+        if (g_frame.ensure(hdc, w, h)) {
+            {
+                Gdiplus::Bitmap target(w, h, w * 4, PixelFormat32bppPARGB, static_cast<BYTE*>(g_frame.bits));
+                Gdiplus::Graphics g(&target);
+                g.ScaleTransform(g_scale, g_scale);
+                GdiCanvas cv(g, g_res);
+                g_app->draw(cv, (float)w / g_scale, (float)h / g_scale);
+            }
+            g_shown = g_app->screen();
+            g_hasShown = true;
+
+            HDC out = g_frame.dc;
+            if (g_fading) {
+                ULONGLONG t = GetTickCount64() - g_fadeStart;
+                if (t < FADE_MS && g_old.w == w && g_old.h == h && g_mix.ensure(hdc, w, h)) {
+                    BitBlt(g_mix.dc, 0, 0, w, h, g_old.dc, 0, 0, SRCCOPY);
+                    BLENDFUNCTION bf = {AC_SRC_OVER, 0, (BYTE)(255 * t / FADE_MS), 0};
+                    AlphaBlend(g_mix.dc, 0, 0, w, h, g_frame.dc, 0, 0, w, h, bf);
+                    out = g_mix.dc;
+                } else {
+                    g_fading = false;
+                    KillTimer(hwnd, FADE_TIMER);
+                }
+            }
+            BitBlt(hdc, 0, 0, w, h, out, 0, 0, SRCCOPY);
         }
-        Gdiplus::Graphics wg(hdc);
-        wg.DrawImage(g_back, 0, 0, w, h);
     }
     EndPaint(hwnd, &ps);
 }
@@ -143,6 +211,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_LBUTTONDOWN:
+            g_pending = 0;
             if (g_app) g_app->click((float)GET_X_LPARAM(lp) / g_scale, (float)GET_Y_LPARAM(lp) / g_scale);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
@@ -159,8 +228,28 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
         case WM_MOUSEWHEEL:
-            if (g_app) g_app->wheel((float)GET_WHEEL_DELTA_WPARAM(wp) / 120.0f);
-            InvalidateRect(hwnd, nullptr, FALSE);
+            g_pending += (float)GET_WHEEL_DELTA_WPARAM(wp) / 120.0f;
+            if (g_lastTick == 0) g_lastTick = GetTickCount64();
+            SetTimer(hwnd, SCROLL_TIMER, 10, nullptr);
+            return 0;
+        case WM_TIMER:
+            if (wp == FADE_TIMER) InvalidateRect(hwnd, nullptr, FALSE);
+            if (wp == SCROLL_TIMER) {
+                // крок залежить від реального часу: навіть повільний кадр не гальмує прокрутку
+                ULONGLONG now = GetTickCount64();
+                float dt = (float)(now - g_lastTick);
+                g_lastTick = now;
+                float step = g_pending * (1.0f - std::exp(-dt / 70.0f));
+                if (step < 0.03f && step > -0.03f) step = g_pending;
+                if (g_app) g_app->wheel(step);
+                g_pending -= step;
+                if (g_pending == 0) {
+                    KillTimer(hwnd, SCROLL_TIMER);
+                    g_lastTick = 0;
+                }
+                InvalidateRect(hwnd, nullptr, FALSE);
+                UpdateWindow(hwnd);
+            }
             return 0;
         case WM_CHAR:
             if (g_app && wp >= 32) {
@@ -284,8 +373,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         }
         saveState();
         g_app = nullptr;
-        delete g_back;
-        g_back = nullptr;
+        g_frame.destroy();
+        g_old.destroy();
+        g_mix.destroy();
+        g_res.scaled.clear();
         g_res.images.clear();  // усі об'єкти GDI+ мають бути знищені до GdiplusShutdown
         g_res.fonts.clear();
     }
