@@ -117,8 +117,24 @@ void runCoreTests() {
     CHECK_EQ(o.rows[1].k.depreciation, 5LL);        // $0,05
     CHECK_EQ(o.rows[1].k.total(), 285005LL);        // $2 850,05
     CHECK_EQ(o.rows[0].car->name, std::string("Авто Б"));
-    CHECK(o.noteBody.find("$7\xC2\xA0" "999,50") != std::string::npos);
+    CHECK_EQ(o.noteTitle, std::string("ТЕСТ «МРІЯ ВИКЛАДАЧА»"));
+    CHECK_EQ(o.noteHead, std::string("Дешеве авто не завжди дешево коштує"));
+    CHECK(o.noteBody.find("$0,05") != std::string::npos);
+    CHECK(o.noteBody.find("$2\xC2\xA0" "850,05") != std::string::npos);
+    CHECK(o.noteBody.find("Авто Б за $8\xC2\xA0" "000") != std::string::npos);
     CHECK(o.noteBody.find("$340,05") != std::string::npos);
+    CHECK_EQ(cat.find(6)->img, std::string("dream.jpg"));  // фото «Мрії» підхоплено з довідника
+    CHECK_EQ(o.noteImg, std::string("dream.jpg"));         // і передається у висновок
+    CHECK_EQ(carPhoto(*cat.find(6)), std::string("dream.jpg"));
+    CHECK(carPhoto(*cat.find(4)).empty());                 // Авто А — без фото
+    CHECK(o.noteBody.find("це баг") != std::string::npos);
+    CHECK(o.noteBody.find("бізнес-ідею") != std::string::npos);
+    // порядок вибору не впливає: Мрія першою або другою — той самий висновок
+    CalcOutcome o2 = calculate(cat, "15000", 5, 6, 140);
+    CHECK_EQ(o2.noteBody, o.noteBody);
+    // зі звичайною парою висновок «Мрії» не з'являється
+    CHECK(calculate(cat, "15000", 4, 5, 140).noteTitle.find("МРІЯ") == std::string::npos);
+    CHECK(calculate(cat, "15000", 4, 5, 140).noteImg.empty());
 
     // ---- округлення до центів: пів цента — вгору ----
     std::string rJson = replaceOnce(base, "\"fuel_price\": 1.40", "\"fuel_price\": 0.50");

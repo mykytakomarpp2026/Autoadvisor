@@ -1,5 +1,8 @@
 #pragma once
 // Реалізація Canvas на GDI+ (Windows). Єдине місце, де інтерфейс «знає» про Windows.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <objidl.h>  // IStream — потрібен gdiplus.h
 
@@ -38,6 +41,8 @@ struct GdiResources {
     std::vector<std::wstring> assetDirs;  // теки з картинками (з кінцевим «\»), перевіряються по черзі
     std::map<std::string, std::unique_ptr<Gdiplus::Image>> images;
     std::map<std::pair<int, int>, std::unique_ptr<Gdiplus::Font>> fonts;
+    // фото, вже зменшені до розміру на екрані (щоб не масштабувати їх щокадру)
+    std::map<std::string, std::unique_ptr<Gdiplus::Bitmap>> scaled;
 
     Gdiplus::Font* font(FontSpec f) {
         std::pair<int, int> key((int)f.face, (int)(f.size * 10));
@@ -153,17 +158,41 @@ public:
         if (img == nullptr) return false;
         float iw = (float)img->GetWidth(), ih = (float)img->GetHeight();
         if (iw <= 0 || ih <= 0) return false;
+        float sx = 0, sy = 0, sw = iw, sh = ih;
+        Gdiplus::RectF dst(r.x + ox_, r.y + oy_, r.w, r.h);
         if (fit == Fit::Cover) {
             float s = max(r.w / iw, r.h / ih);
-            float sw = r.w / s, sh = r.h / s;
-            Gdiplus::RectF dst(r.x + ox_, r.y + oy_, r.w, r.h);
-            g_.DrawImage(img, dst, (iw - sw) / 2, (ih - sh) / 2, sw, sh, Gdiplus::UnitPixel);
+            sw = r.w / s;
+            sh = r.h / s;
+            sx = (iw - sw) / 2;
+            sy = (ih - sh) / 2;
         } else {
             float s = min(r.w / iw, r.h / ih);
-            float dw = iw * s, dh = ih * s;
-            Gdiplus::RectF dst(r.x + ox_ + (r.w - dw) / 2, r.y + oy_ + (r.h - dh) / 2, dw, dh);
-            g_.DrawImage(img, dst, 0, 0, iw, ih, Gdiplus::UnitPixel);
+            dst = Gdiplus::RectF(dst.X + (r.w - iw * s) / 2, dst.Y + (r.h - ih * s) / 2, iw * s, ih * s);
         }
+        if (!g_.IsVisible(dst)) return true;  // за межами вікна: не малюємо
+
+        // кути прямокутника в пікселях екрана
+        Gdiplus::PointF pts[2] = {Gdiplus::PointF(dst.X, dst.Y), Gdiplus::PointF(dst.X + dst.Width, dst.Y + dst.Height)};
+        g_.TransformPoints(Gdiplus::CoordinateSpaceDevice, Gdiplus::CoordinateSpaceWorld, pts, 2);
+        int pw = (int)(pts[1].X - pts[0].X + 0.5f), ph = (int)(pts[1].Y - pts[0].Y + 0.5f);
+        if (pw <= 0 || ph <= 0) return true;
+
+        std::string key = name + "|" + std::to_string(pw) + "x" + std::to_string(ph) + "|" + std::to_string((int)fit);
+        if (res_.scaled.size() > 200) res_.scaled.clear();
+        std::unique_ptr<Gdiplus::Bitmap>& bmp = res_.scaled[key];
+        if (!bmp) {
+            bmp.reset(new Gdiplus::Bitmap(pw, ph, PixelFormat32bppPARGB));
+            Gdiplus::Graphics bg(bmp.get());
+            bg.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+            bg.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+            bg.DrawImage(img, Gdiplus::RectF(0, 0, (float)pw, (float)ph), sx, sy, sw, sh, Gdiplus::UnitPixel);
+        }
+        Gdiplus::GraphicsState state = g_.Save();
+        g_.ResetTransform();
+        g_.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
+        g_.DrawImage(bmp.get(), (INT)(pts[0].X + 0.5f), (INT)(pts[0].Y + 0.5f), pw, ph);
+        g_.Restore(state);
         return true;
     }
 

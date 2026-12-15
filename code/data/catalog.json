@@ -19,7 +19,7 @@
       "price": 7900, "l100": 4.5, "insurance": 190, "service": 420, "tax": 0, "depr_pct": 7 },
     { "id": 4, "name": "Авто А", "price": 7000, "l100": 10, "insurance": 150, "service": 600, "tax": 0, "depr_pct": 10 },
     { "id": 5, "name": "Авто Б", "price": 8000, "l100": 6, "insurance": 150, "service": 300, "tax": 0, "depr_pct": 10 },
-    { "id": 6, "name": "«Мрія викладача» — авто за 20 грн", "price": 0.50, "l100": 10, "insurance": 150, "service": 600, "tax": 0, "depr_pct": 10 },
+    { "id": 6, "name": "«Мрія викладача» — авто за 20 грн", "img": "dream.jpg", "price": 0.50, "l100": 10, "insurance": 150, "service": 600, "tax": 0, "depr_pct": 10 },
     { "id": 101, "showcase": true, "name": "Toyota Corolla", "year": 2016, "city": "Київ", "mileage_k": 118,
       "engine": "1.6", "fuel": "бензин", "fuel_cap": "Бензин", "gearbox": "Автомат", "body": "Седан", "hp": 132,
       "scen": [0, 1], "fit": 88, "tag": "Надійний вибір", "badge": "Надійний вибір",

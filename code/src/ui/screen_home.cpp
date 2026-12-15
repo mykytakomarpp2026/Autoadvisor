@@ -47,8 +47,8 @@ float App::drawHome(Painter& p, float x0, float cw) {
     p.para("Зберігайте цікаве. Порівнюйте важливе. Обирайте своє.", px, y + 188, 420, sans(14), onDark);
     p.button({px, y + 248, 170, 44}, "Почати підбір →", Btn::Primary, [this]() { goTo(Screen::Select); });
     cv.text("~ 2 хвилини на підбір", px + 190, y + 261, sans(12), onDark);
-    Rect art{x0 + cw * 0.56f, y + 28, cw * 0.44f - 40, 232};
-    if (!cv.image("hero.png", art, Fit::Contain)) cv.text("AUTOADVISOR", art.x, art.y + 92, serifB(30), rgb(0xff, 0xd9, 0xd9), Align::Center, art.w);
+    Rect art{x0 + cw * 0.56f, y + 16, cw * 0.44f - 40, 296};
+    if (!cv.image("hero.png", art, Fit::Contain)) cv.text("AUTOADVISOR", art.x, art.y + 124, serifB(30), rgb(0xff, 0xd9, 0xd9), Align::Center, art.w);
 
     // три можливості програми (клікабельні)
     struct Tile {
