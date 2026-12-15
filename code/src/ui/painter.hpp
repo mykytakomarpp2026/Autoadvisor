@@ -20,6 +20,7 @@ enum class Btn { Primary, Pink, Ghost, Dark };
 
 class Painter {
 public:
+    inline static float mouseX=-1000, mouseY=-1000;
     Canvas& cv;
     std::vector<Hot>* hots;
     Painter(Canvas& c, std::vector<Hot>* h) : cv(c), hots(h) {}
@@ -79,7 +80,8 @@ public:
         return lineH(f);
     }
 
-    void card(const Rect& r, Color fill = theme::white, Color border = theme::line, float radius = 6) {
+    void card(const Rect& r, Color fill = theme::surface, Color border = theme::line, float radius = 5) {
+        cv.fillRect({r.x, r.y + 3, r.w, r.h}, rgb(70, 20, 28, 9), radius);
         cv.fillRect(r, fill, radius);
         if (border.a > 0) cv.strokeRect(r, border, 1, radius);
     }
@@ -87,20 +89,23 @@ public:
     void eyebrow(const std::string& s, float x, float y, Color c = theme::red) { cv.text(s, x, y, theme::sansB(10.5f), c); }
 
     void button(const Rect& r, const std::string& label, Btn kind, std::function<void()> fn, const std::string& hotLabel = "") {
-        Color fill = theme::red, ink = theme::white;
+        Color fill = theme::red, ink = theme::light;
         bool border = false;
         if (kind == Btn::Pink) {
             fill = theme::pink;
             ink = theme::red;
         } else if (kind == Btn::Ghost) {
-            fill = theme::white;
-            ink = theme::maroon;
+            fill = theme::surface;
+            ink = theme::ink;
             border = true;
         } else if (kind == Btn::Dark) {
-            fill = theme::maroon;
+            fill = theme::panel; ink = theme::ink;
         }
-        cv.fillRect(r, fill, 4);
-        if (border) cv.strokeRect(r, theme::line, 1, 4);
+        bool hover = false; // universal overlay in App::draw handles scrolling and all hit zones
+        if (hover) { cv.fillRect({r.x-3,r.y-3,r.w+6,r.h+6},rgb(230,40,65,65),8); fill=rgb(210,38,60); ink=rgb(255,255,255); }
+        cv.fillRect(r, fill, 5);
+        if(hover) cv.strokeRect(r,rgb(255,110,125),2,5);
+        if (border) cv.strokeRect(r, theme::line, 1, 5);
         FontSpec f = theme::sansB(13);
         cv.text(label, r.x, r.y + (r.h - lineH(f)) / 2, f, ink, Align::Center, r.w);
         std::string hl = hotLabel;
@@ -111,7 +116,7 @@ public:
     // Плашка з текстом (тег на фото, «96% збігу»); повертає ширину.
     float pill(float x, float y, const std::string& s, Color bg, Color ink, FontSpec f = theme::sansB(10.5f)) {
         float w = cv.textWidth(s, f) + 20, h = lineH(f) + 6;
-        cv.fillRect({x, y, w, h}, bg, 3);
+        cv.fillRect({x, y, w, h}, bg, h / 2);
         cv.text(s, x + 10, y + 3, f, ink);
         return w;
     }
