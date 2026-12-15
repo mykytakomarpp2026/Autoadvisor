@@ -29,6 +29,8 @@ public:
     void key(Key k);
     bool clickable(float x, float y) const;    // чи треба показувати курсор-«руку»
     void setOnChange(std::function<void()> f) { onChange_ = std::move(f); }
+    void setOnAccountClick(std::function<void()> f) { onAccountClick_ = std::move(f); }
+    void setAccountLabel(const std::string& s) { accountLabel_ = s; }
 
     // ---- збереження між запусками ----
     SavedState exportState() const;
@@ -123,6 +125,8 @@ private:
     std::vector<Overlay> overlays_;
     std::vector<Hot> hdrHots_, hots_, ovHots_;
     std::function<void()> onChange_;
+    std::function<void()> onAccountClick_;
+    std::string accountLabel_;
 };
 
 }  // namespace aa
