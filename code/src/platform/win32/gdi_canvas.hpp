@@ -48,10 +48,11 @@ struct GdiResources {
         std::pair<int, int> key((int)f.face, (int)(f.size * 10));
         std::map<std::pair<int, int>, std::unique_ptr<Gdiplus::Font>>::iterator it = fonts.find(key);
         if (it != fonts.end()) return it->second.get();
-        const wchar_t* family = L"Segoe UI";
+        Gdiplus::FontFamily preferred(L"Zodiak");
+        const wchar_t* family = preferred.GetLastStatus() == Gdiplus::Ok ? L"Zodiak" : L"Georgia";
         int style = Gdiplus::FontStyleRegular;
         if (f.face == Face::SansBold) style = Gdiplus::FontStyleBold;
-        if (f.face == Face::Serif || f.face == Face::SerifBold) family = L"Georgia";
+        
         if (f.face == Face::SerifBold) style = Gdiplus::FontStyleBold;
         std::unique_ptr<Gdiplus::Font> created(new Gdiplus::Font(family, f.size, style, Gdiplus::UnitPixel));
         Gdiplus::Font* raw = created.get();
@@ -190,7 +191,7 @@ public:
         }
         Gdiplus::GraphicsState state = g_.Save();
         g_.ResetTransform();
-        g_.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
+        g_.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
         g_.DrawImage(bmp.get(), (INT)(pts[0].X + 0.5f), (INT)(pts[0].Y + 0.5f), pw, ph);
         g_.Restore(state);
         return true;
